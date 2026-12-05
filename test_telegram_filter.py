@@ -129,6 +129,21 @@ class TestTelegramAlertFilter(unittest.TestCase):
         bench_3 = self._make_card(card_id="bench_3", ev_pct=4.0, consensus_prob=0.60, valid_benchmarks=3)
         self.assertEqual(self.collector._dispatch_telegram_alerts([bench_3]), 1)
 
+    def test_unified_tunnel_url_resolution(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fake_home = Path(tmpdir)
+            deals_dir = fake_home / "Developer" / "deals-web"
+            deals_dir.mkdir(parents=True)
+            (deals_dir / "public_url.txt").write_text(
+                "https://sample-unified-site.trycloudflare.com\n", encoding="utf-8"
+            )
+            with patch("radar.collector.Path.home", return_value=fake_home):
+                url = RadarCollector._get_latest_tunnel_url()
+            self.assertEqual(url, "https://sample-unified-site.trycloudflare.com/odds")
+
 
 if __name__ == "__main__":
     unittest.main()

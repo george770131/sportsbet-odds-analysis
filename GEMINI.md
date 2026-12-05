@@ -31,7 +31,7 @@ M1（`m1` / `192.168.68.118`，專案路徑 `/Users/george/Developer/sportsbet-o
    ```bash
    ./deploy/deploy_to_m1.sh
    ```
-   - ⚠️ 除非明確需要重新產生新網址，否則 **不要重啟 `odds-tunnel`**，保留現有 Cloudflare Tunnel 網址給手機持續使用。
+   - ⚠️ 除非明確需要重新產生新網址，否則 **不要重啟統一入口 `deals-radar-tunnel`**，保留現有 Cloudflare Tunnel 網址給手機持續使用。
 
 ### B. 在 M1 電腦修改本專案時（開工與收尾）
 1. **開始修改前**：先執行 `git pull --rebase origin main`，確保取得 M4 最新推上來的版本。
@@ -42,7 +42,14 @@ M1（`m1` / `192.168.68.118`，專案路徑 `/Users/george/Developer/sportsbet-o
    git add -A && git commit -m "<修改摘要>" && git push origin main
    ```
 
-## 3. M1 常駐架構備忘
-- **PM2 進程**：`odds-collector`（每 120 秒採集 + 出現正 +EV 即時推送完整 7 盤比價至 Telegram）、`odds-web`（FastAPI 監聽 `127.0.0.1:8501`）、`odds-tunnel`（Cloudflare Quick Tunnel 並在啟動時自動將網址發送至 Telegram）。
-- **開機防護**：上述三個服務已登錄於 M1 的 `~/Scripts/pm2_boot_guard.sh` 與 `pm2 save`。
+## 3. M1 常駐架構備忘（雙站合一：雙雷達整合網）
+- **雙站合一架構（2026-12-03 起）**：本專案與「二手撿漏雷達（M1 `/Users/george/Developer/deals-web`，目前僅存於 M1 本機尚未建 Git）」已整併為單一外網網站 **雙雷達整合網**，原獨立之 `odds-tunnel` 已停用移除：
+  - **統一前端與入口**：`deals-radar-web`（Next.js 監聽 `3000`）+ `deals-radar-tunnel`（單一 Cloudflare Quick Tunnel，目前網址寫入 `~/Developer/deals-web/public_url.txt` 並推播至 Telegram）。
+  - **站內路由與反向代理（`deals-web/frontend/next.config.mjs`）**：
+    - `/`、`/benchmarks`、`/crawler` 與 `/api/*` → 轉發至 `deals-radar-api`（`127.0.0.1:8000`）。
+    - `/odds`（Next.js 7 盤定量比價頁面：`src/app/odds/page.tsx`）與 `/api/odds/:path*` → 轉發至本專案 `odds-web`（`127.0.0.1:8501/api/:path*`）。
+- **本專案 M1 PM2 進程**：
+  - `odds-collector`（每 120 秒採集 + 符合門檻之 +EV 即時推送至 Telegram，推播底部連結自動指向 `public_url.txt` + `/odds`）。
+  - `odds-web`（FastAPI 監聽 `127.0.0.1:8501`，作為 `/api/odds/*` 後端 API 與獨立預覽端點）。
+- **開機防護**：核心常駐服務（含 `odds-collector`、`odds-web`、`deals-radar-api`、`deals-radar-web`、`deals-radar-tunnel` 等）皆已登錄於 M1 的 `~/Scripts/pm2_boot_guard.sh` 與 `pm2 save`。
 - **澳洲代理**：M1 本機透過 `http://127.0.0.1:8888`（Surfshark AU Docker 容器）直連；M4 則自動使用 `http://192.168.68.118:8888`。

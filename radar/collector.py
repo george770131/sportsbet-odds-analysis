@@ -113,6 +113,29 @@ class RadarCollector:
 
     @staticmethod
     def _get_latest_tunnel_url() -> str:
+        # 1. 優先讀取「雙站合一（雙雷達整合網）」統一外網網址，自動指向 /odds 分頁
+        unified_url_file = Path.home() / "Developer" / "deals-web" / "public_url.txt"
+        if unified_url_file.exists():
+            try:
+                raw = unified_url_file.read_text(encoding="utf-8", errors="ignore").strip()
+                m = re.search(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", raw)
+                if m:
+                    return f"{m.group(0).rstrip('/')}/odds"
+            except Exception:
+                pass
+
+        # 2. 備援：讀取統一入口 deals-radar-tunnel 之 PM2 日誌並指向 /odds
+        unified_log = Path.home() / ".pm2" / "logs" / "deals-radar-tunnel-out.log"
+        if unified_log.exists():
+            try:
+                text = unified_log.read_text(encoding="utf-8", errors="ignore")
+                matches = re.findall(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com", text)
+                if matches:
+                    return f"{matches[-1].rstrip('/')}/odds"
+            except Exception:
+                pass
+
+        # 3. 最後備援：舊版獨立 odds-tunnel 日誌（已整併退場，僅作向下相容）
         log_path = Path.home() / ".pm2" / "logs" / "odds-tunnel-out.log"
         if not log_path.exists():
             return ""
