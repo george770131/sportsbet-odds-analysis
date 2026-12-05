@@ -186,6 +186,51 @@ def clean_line(text: str) -> str:
     return text.strip().replace("\xa0", " ")
 
 
+def _extract_event_links(page) -> list[dict]:
+    """從頁面 DOM 提取所有包含單場賽事 ID (結尾為 -數字) 的 Sportsbet 連結。"""
+    try:
+        raw_links = page.eval_on_selector_all(
+            "a[href]",
+            'els => els.map(e => ({text: (e.innerText || "").toLowerCase(), href: e.getAttribute("href") || ""}))',
+        )
+    except Exception:
+        return []
+
+    event_links = []
+    for item in raw_links:
+        href = (item.get("href") or "").strip()
+        if not href or not re.search(r"-\d+$", href):
+            continue
+        if href.startswith("/"):
+            href = f"https://www.sportsbet.com.au{href}"
+        if "/betting/" not in href:
+            continue
+        event_links.append({"text": item.get("text", ""), "href": href, "href_low": href.lower()})
+    return event_links
+
+
+def _match_event_url(t1: str, t2: str, event_links: list[dict]) -> str:
+    """根據兩隊隊名從 event_links 找出該場次的單場直達連結。"""
+    def _tokens(name: str) -> list[str]:
+        parts = [w for w in re.split(r"[^a-z0-9]+", name.lower()) if len(w) >= 3]
+        return parts
+
+    toks1 = _tokens(t1)
+    toks2 = _tokens(t2)
+    if not toks1 or not toks2:
+        return ""
+
+    # 優先比對完整隊名或最後一個主隊名關鍵字同時出現在 href 或連結文字中
+    k1 = toks1[-1]
+    k2 = toks2[-1]
+    for link in event_links:
+        h = link["href_low"]
+        t = link["text"]
+        if (k1 in h and k2 in h) or (k1 in t and k2 in t):
+            return link["href"]
+    return ""
+
+
 def fetch_sportsbet_matches(user_query: str, save_screenshot: bool = True) -> tuple[list, dict]:
     route = detect_sport_target(user_query)
     slug = route["slug"]
@@ -227,6 +272,7 @@ def fetch_sportsbet_matches(user_query: str, save_screenshot: bool = True) -> tu
 
             body_text = page.inner_text("main") if page.query_selector("main") else page.inner_text("body")
             lines = [clean_line(l) for l in body_text.split("\n") if clean_line(l)]
+            event_links = _extract_event_links(page)
 
             # 智慧剖析盤口資訊
             current_date = "近期"
@@ -298,7 +344,8 @@ def fetch_sportsbet_matches(user_query: str, save_screenshot: bool = True) -> tu
                                 {"name": "和局 (Draw)", "val": odraw},
                                 {"name": t2, "val": o2}
                             ],
-                            "extra": extra_info
+                            "extra": extra_info,
+                            "url": _match_event_url(t1, t2, event_links),
                         })
                     elif m2:
                         t1 = m2.group(1).strip()
@@ -317,7 +364,8 @@ def fetch_sportsbet_matches(user_query: str, save_screenshot: bool = True) -> tu
                                 {"name": btn1, "val": o1},
                                 {"name": btn2, "val": o2}
                             ],
-                            "extra": extra_info
+                            "extra": extra_info,
+                            "url": _match_event_url(btn1, btn2, event_links) or _match_event_url(t1, t2, event_links),
                         })
                     elif m_sep:
                         t1 = m_sep.group(1).strip()
@@ -336,7 +384,8 @@ def fetch_sportsbet_matches(user_query: str, save_screenshot: bool = True) -> tu
                                     {"name": t1, "val": o1},
                                     {"name": t2, "val": o2}
                                 ],
-                                "extra": extra_info
+                                "extra": extra_info,
+                                "url": _match_event_url(t1, t2, event_links),
                             })
 
             if save_screenshot:

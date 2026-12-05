@@ -65,6 +65,7 @@ class SportsbetRadarScraper:
                     if league in ("LOL", "CS") and detected_league != league:
                         continue
 
+                resolved_url = str(m.get("url") or "").strip() or f"https://www.sportsbet.com.au/betting/{route_info.get('slug', q_str)}"
                 out.append(SourceOddsQuote(
                     source="sportsbet",
                     league=detected_league,
@@ -81,7 +82,7 @@ class SportsbetRadarScraper:
                     fair_odds=dv["fair_odds"],
                     vig_pct=dv["vig_pct"],
                     single_game_allowed=None,
-                    match_url=f"https://www.sportsbet.com.au/betting/{route_info.get('slug', q_str)}",
+                    match_url=resolved_url,
                 ))
 
                 # 若有抓取到讓分 (Run Line / Handicap) 也納入比價
@@ -110,7 +111,7 @@ class SportsbetRadarScraper:
                                 fair_odds=dv_sp["fair_odds"],
                                 vig_pct=dv_sp["vig_pct"],
                                 single_game_allowed=None,
-                                match_url=f"https://www.sportsbet.com.au/betting/{route_info.get('slug', q_str)}",
+                                match_url=resolved_url,
                             ))
             return out, ""
         except Exception as e:
